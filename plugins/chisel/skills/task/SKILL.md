@@ -1,7 +1,7 @@
 ---
 name: task
 description: Run a development task through the chisel workflow. Use when the user agrees to run a task as a chisel task.
-argument-hint: "[task description]"
+argument-hint: "[--quick] [task description]"
 allowed-tools: Bash(python3 *)
 ---
 
@@ -35,11 +35,12 @@ Each commit locks the session: after `chisel commit`, tell the user to run `/cle
 
 Pick the first row that matches the state above, read its reference file, and follow it:
 
-1. `Docs: not configured` → [setup](references/setup.md), then continue down this list.
-2. No task is active → [grilling](references/grilling.md) for the described task, then [plan](references/plan.md). Without a description, take the next task in IMPLEMENTATION that is not done and go straight to [plan](references/plan.md).
-3. `Plan committed: no` → [plan](references/plan.md).
-4. A slice is in progress, or the task in IMPLEMENTATION has a slice that is not `done` → [slice](references/slice.md).
-5. Otherwise → [pull request](references/pr.md).
+1. The description starts with `--quick`, or `Quick: yes` → [quick task](references/quick.md), after [setup](references/setup.md) when `Docs: not configured`.
+2. `Docs: not configured` → [setup](references/setup.md), then continue down this list.
+3. No task is active → [grilling](references/grilling.md) for the described task, then [plan](references/plan.md). Without a description, take the next task in IMPLEMENTATION that is not done and go straight to [plan](references/plan.md).
+4. `Plan committed: no` → [plan](references/plan.md).
+5. A slice is in progress, or the task in IMPLEMENTATION has a slice that is not `done` → [slice](references/slice.md).
+6. Otherwise → [pull request](references/pr.md).
 
 ## Language
 

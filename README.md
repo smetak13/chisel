@@ -23,6 +23,7 @@ claude plugin install chisel@chisel --scope local    # run inside each repositor
 | command | does |
 |---|---|
 | `/chisel:task [description]` | starts a task, or continues the active one |
+| `/chisel:task --quick [description]` | runs a small change as a quick task: one `impl` gate, one commit, no PR |
 | `/chisel:approve` | passes the gate that is waiting |
 | `/chisel:status` | shows where the task stands |
 

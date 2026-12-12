@@ -29,6 +29,7 @@ GUARDED_COMMANDS = [
     (re.compile(r"\bgh\s+pr\s+(create|ready|merge)\b"), "pull request changes"),
 ]
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+DEFAULT_BRANCHES = ("main", "master")
 
 
 class ChiselError(Exception):
@@ -108,9 +109,35 @@ class Workflow:
     def begin(self, title, branch):
         if self.task is not None:
             raise ChiselError(f"Task '{self.task['title']}' is still active.")
-        self.state["task"] = {
+        self.state["task"] = self.new_task(title, branch)
+        self.save()
+        return f"Task '{title}' started. Branch {branch} is created when the plan is approved."
+
+    def begin_quick(self, title, branch):
+        if self.task is not None:
+            raise ChiselError(
+                f"Task '{self.task['title']}' is still active. Finish it, or add the change to it as a single-gate slice."
+            )
+        current = git(self.repo, "branch", "--show-current").stdout.strip()
+        if current in DEFAULT_BRANCHES:
+            if branch is None:
+                raise ChiselError(f"On {current}, a quick task needs --branch.")
+            git(self.repo, "switch", "-c", branch)
+        elif branch is not None:
+            raise ChiselError(f"On {current}, a quick task stays on the current branch: drop --branch.")
+        else:
+            branch = current
+        task = self.new_task(title, branch)
+        task.update(quick=True, planned=True, slice="1", single_gate=True)
+        self.state["task"] = task
+        self.save()
+        return f"Quick task '{title}' started on {branch}. Slice 1 has one gate (impl)."
+
+    def new_task(self, title, branch):
+        return {
             "title": title,
             "branch": branch,
+            "quick": False,
             "planned": False,
             "slice": None,
             "single_gate": False,
@@ -121,8 +148,6 @@ class Workflow:
             "pr_url": None,
             "locked": False,
         }
-        self.save()
-        return f"Task '{title}' started. Branch {branch} is created when the plan is approved."
 
     def configure(self, docs):
         self.state["docs"] = docs
@@ -153,6 +178,8 @@ class Workflow:
         return f"Gate '{gate}' is waiting. Present the report and ask the user to run /chisel:approve."
 
     def check_request(self, task, gate):
+        if task.get("quick") and gate != "impl":
+            raise ChiselError(f"A quick task has only the 'impl' gate, not '{gate}'.")
         if gate == "plan" and task["planned"]:
             raise ChiselError("The plan is already committed.")
         if gate in ("tests", "impl") and task["slice"] is None:
@@ -210,6 +237,10 @@ class Workflow:
 
     def commit_slice(self, task, message):
         self.commit_all(message, allow_empty=False)
+        if task.get("quick"):
+            self.state["task"] = None
+            self.save()
+            return f"Committed the quick task on {task['branch']}. The quick task is finished."
         done = task["slice"]
         task.update(slice=None, single_gate=False, approved=[], tests_tree=None, test_files=[], locked=True)
         self.save()
@@ -270,6 +301,7 @@ class Workflow:
         lines = [
             f"Task: {task['title']}",
             f"Branch: {task['branch']}",
+            f"Quick: {'yes' if task.get('quick') else 'no'}",
             f"Plan committed: {'yes' if task['planned'] else 'no'}",
             f"Slice: {task['slice'] or '-'}{' (single gate)' if task['single_gate'] else ''}",
             f"Waiting for approval: {task['pending'] or '-'}",
@@ -351,7 +383,8 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     begin = commands.add_parser("begin")
     begin.add_argument("--task", required=True)
-    begin.add_argument("--branch", required=True)
+    begin.add_argument("--branch")
+    begin.add_argument("--quick", action="store_true")
     config = commands.add_parser("config")
     config.add_argument("--docs", nargs="+", required=True)
     slice_ = commands.add_parser("slice")
@@ -376,6 +409,8 @@ def main(argv=None):
     hook = commands.add_parser("hook")
     hook.add_argument("event", choices=["pre-tool-use", "session-start"])
     args = parser.parse_args(argv)
+    if args.command == "begin" and not args.quick and args.branch is None:
+        parser.error("begin: --branch is required")
 
     if args.command == "hook":
         payload = json.load(sys.stdin)
@@ -390,7 +425,7 @@ def main(argv=None):
     try:
         workflow = Workflow.open(os.getcwd())
         actions = {
-            "begin": lambda: workflow.begin(args.task, args.branch),
+            "begin": lambda: (workflow.begin_quick if args.quick else workflow.begin)(args.task, args.branch),
             "config": lambda: workflow.configure(args.docs),
             "slice": lambda: workflow.start_slice(args.id, args.single_gate),
             "request": lambda: workflow.request(args.gate, args.test_files),

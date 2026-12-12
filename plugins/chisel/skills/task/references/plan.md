@@ -5,7 +5,7 @@ Turns the grilled task into a SPEC entry, an IMPLEMENTATION entry with its slice
 ## New task
 
 1. Make sure you start from the up-to-date default branch with a clean working tree. If the tree has changes, ask the user what to do with them.
-2. Choose the branch: the repository's convention (project CLAUDE.md, recent branches in `git branch -a`) or `<type>/<kebab-case-name>` with type `feature`, `bugfix`, `refactor`, `chore` or `docs`.
+2. Choose the branch: the repository's convention (project CLAUDE.md, recent branches in `git branch -a`) or `<type>/<kebab-case-name>` with type `feature`, `bugfix`, `refactor`, `chore` or `docs`. A task planned with type `quick` is picked up later by `/chisel:task --quick`, see [quick task](quick.md).
 3. `chisel begin --task "<task title>" --branch <branch>`.
 4. Write the SPEC entry: what the task solves and what changes for the user, in business terms, matching the style of the existing SPEC. A bug fix changes SPEC only when it changes intended behaviour.
 5. Write the IMPLEMENTATION entry in the format below, with its slices.

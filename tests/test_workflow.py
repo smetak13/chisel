@@ -147,6 +147,67 @@ class SliceGatesTest(RepoTestCase):
         self.assertNotEqual(result.returncode, 0)
 
 
+class QuickTaskBeginTest(RepoTestCase):
+    def test_begin_quick_on_main_switches_to_the_given_branch(self):
+        self.ok("begin", "--quick", "--task", "Fix typo", "--branch", "fix/typo")
+
+        self.assertEqual(self.git("branch", "--show-current"), "fix/typo")
+
+    def test_begin_quick_on_main_without_a_branch_fails(self):
+        result = self.chisel("begin", "--quick", "--task", "Fix typo")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No chisel task", self.ok("status"))
+
+    def test_begin_quick_on_a_feature_branch_keeps_the_branch(self):
+        self.git("switch", "-q", "-c", "feature/other")
+
+        self.ok("begin", "--quick", "--task", "Fix typo")
+
+        self.assertEqual(self.git("branch", "--show-current"), "feature/other")
+        self.assertIn("Branch: feature/other", self.ok("status"))
+
+    def test_begin_quick_on_a_feature_branch_with_a_branch_fails(self):
+        self.git("switch", "-q", "-c", "feature/other")
+
+        result = self.chisel("begin", "--quick", "--task", "Fix typo", "--branch", "fix/typo")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.git("branch", "--show-current"), "feature/other")
+
+    def test_status_shows_a_quick_task_with_a_single_gate_slice(self):
+        self.ok("begin", "--quick", "--task", "Fix typo", "--branch", "fix/typo")
+
+        status = self.ok("status")
+
+        self.assertIn("Quick: yes", status)
+        self.assertIn("Slice: 1 (single gate)", status)
+
+
+class QuickTaskCommitTest(RepoTestCase):
+    def setUp(self):
+        super().setUp()
+        self.ok("begin", "--quick", "--task", "Fix typo", "--branch", "fix/typo")
+
+    def test_approved_quick_task_is_one_commit_that_finishes_the_task(self):
+        self.write("README.md", "hello world\n")
+        self.ok("request", "impl")
+        self.approve_as_user()
+
+        self.ok("commit", "--message", "Fix the typo")
+
+        self.assertEqual(self.git("rev-list", "--count", "main..fix/typo"), "1")
+        self.assertEqual(self.last_commit_files(), {"README.md"})
+        self.assertIn("No chisel task", self.ok("status"))
+        self.assertIsNone(self.pre_tool_use("Bash", {"command": "git status"}))
+
+    def test_tests_push_and_ready_gates_are_refused_for_a_quick_task(self):
+        results = [self.chisel("request", gate) for gate in ("tests", "push", "ready")]
+
+        self.assertEqual([result.returncode for result in results], [1, 1, 1])
+        self.assertTrue(all("quick task" in result.stderr for result in results))
+
+
 class PullRequestTest(RepoTestCase):
     def setUp(self):
         super().setUp()
